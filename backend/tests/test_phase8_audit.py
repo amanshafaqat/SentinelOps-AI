@@ -49,7 +49,10 @@ def test_audit_logs_endpoint(client, db):
     db.add(audit)
     db.commit()
 
-    res = client.get("/api/v1/audit/logs?page=1&page_size=10")
+    res = client.get(
+        "/api/v1/audit/logs?page=1&page_size=10",
+        headers={"X-Actor-Role": "admin", "X-Actor-Name": "admin_user"},
+    )
     assert res.status_code == 200
     data = res.json()
     assert "total" in data

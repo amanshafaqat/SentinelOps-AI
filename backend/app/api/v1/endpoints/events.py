@@ -44,7 +44,7 @@ async def import_events_file(
     """Accepts multipart/form-data log file uploads (JSON or CSV)."""
     raw_bytes, extension = await read_and_validate_upload(file)
     records = parse_raw_records(raw_bytes, extension)
-    summary = process_and_persist_events(records, db)
+    summary = process_and_persist_events(records, db, organization_id=current_user.organization_id)
     return summary
 
 
@@ -82,7 +82,7 @@ async def batch_ingest_events(
     if len(events) > 5000:
         raise ValidationError(message="Batch size exceeds maximum limit of 5,000 events.")
 
-    summary = process_and_persist_events(events, db)
+    summary = process_and_persist_events(events, db, organization_id=current_user.organization_id)
     return summary
 
 
@@ -100,6 +100,7 @@ async def create_event(
 ) -> SecurityEventResponse:
     """Create a single security event record."""
     event_model = SecurityEvent(
+        organization_id=current_user.organization_id,
         timestamp=event_in.timestamp,
         event_type=event_in.event_type,
         source=event_in.source,
@@ -166,7 +167,7 @@ async def list_events(
     current_user: AuthUser = Depends(require_permission("events:read")),
 ) -> PaginatedEventsResponse:
     """Query and filter security events with index acceleration."""
-    query = select(SecurityEvent)
+    query = select(SecurityEvent).where(SecurityEvent.organization_id == current_user.organization_id)
 
     # Apply Filters
     if start_time:
@@ -254,29 +255,37 @@ async def get_event_stats(
     current_user: AuthUser = Depends(require_permission("events:read")),
 ) -> EventStatsSummary:
     """Aggregates security events distribution for SOC situational awareness."""
-    total = db.scalar(select(func.count(SecurityEvent.id))) or 0
+    org_filter = SecurityEvent.organization_id == current_user.organization_id
+    total = db.scalar(select(func.count(SecurityEvent.id)).where(org_filter)) or 0
 
     # Group by Severity
     sev_rows = db.execute(
-        select(SecurityEvent.severity, func.count(SecurityEvent.id)).group_by(SecurityEvent.severity)
+        select(SecurityEvent.severity, func.count(SecurityEvent.id))
+        .where(org_filter)
+        .group_by(SecurityEvent.severity)
     ).all()
     by_severity = {row[0]: row[1] for row in sev_rows}
 
     # Group by Status
     status_rows = db.execute(
-        select(SecurityEvent.status, func.count(SecurityEvent.id)).group_by(SecurityEvent.status)
+        select(SecurityEvent.status, func.count(SecurityEvent.id))
+        .where(org_filter)
+        .group_by(SecurityEvent.status)
     ).all()
     by_status = {row[0]: row[1] for row in status_rows}
 
     # Group by Event Type
     type_rows = db.execute(
-        select(SecurityEvent.event_type, func.count(SecurityEvent.id)).group_by(SecurityEvent.event_type)
+        select(SecurityEvent.event_type, func.count(SecurityEvent.id))
+        .where(org_filter)
+        .group_by(SecurityEvent.event_type)
     ).all()
     by_event_type = {row[0]: row[1] for row in type_rows}
 
     # Top Sources
     source_rows = db.execute(
         select(SecurityEvent.source, func.count(SecurityEvent.id))
+        .where(org_filter)
         .group_by(SecurityEvent.source)
         .order_by(desc(func.count(SecurityEvent.id)))
         .limit(10)
@@ -306,7 +315,12 @@ async def get_event(
     current_user: AuthUser = Depends(require_permission("events:read")),
 ) -> SecurityEventResponse:
     """Fetch individual event by UUID."""
-    event = db.scalar(select(SecurityEvent).where(SecurityEvent.id == event_id))
+    event = db.scalar(
+        select(SecurityEvent).where(
+            SecurityEvent.id == event_id,
+            SecurityEvent.organization_id == current_user.organization_id,
+        )
+    )
     if not event:
         raise NotFoundError(
             message=f"Security event with ID '{event_id}' not found.",
@@ -347,7 +361,12 @@ async def delete_event(
     current_user: AuthUser = Depends(require_permission("events:write")),
 ) -> dict:
     """Delete an individual event."""
-    event = db.scalar(select(SecurityEvent).where(SecurityEvent.id == event_id))
+    event = db.scalar(
+        select(SecurityEvent).where(
+            SecurityEvent.id == event_id,
+            SecurityEvent.organization_id == current_user.organization_id,
+        )
+    )
     if not event:
         raise NotFoundError(message=f"Event '{event_id}' not found.")
     db.delete(event)

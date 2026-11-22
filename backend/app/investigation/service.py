@@ -12,6 +12,7 @@ from collections import defaultdict
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
+from backend.app.models.auth import DEFAULT_ORGANIZATION_ID
 from backend.app.models.incident import Incident, IncidentAuditLog, IncidentAIAnalysis
 from backend.app.schemas.investigation import (
     IncidentInvestigationAnalysis,
@@ -86,13 +87,17 @@ class InvestigationService:
         incident_id: str,
         actor: str = "soc_analyst",
         client_key: Optional[str] = None,
+        organization_id: Optional[str] = None,
     ) -> IncidentInvestigationAnalysis:
         """Executes full evidence-grounded AI investigation analysis for an incident."""
         # 1. Rate limiting check
         self.check_rate_limit(client_key or incident_id)
 
-        # 2. Retrieve Incident
-        incident = db.query(Incident).filter(Incident.id == incident_id).first()
+        # 2. Retrieve Incident (tenant-scoped when organization_id provided)
+        query = db.query(Incident).filter(Incident.id == incident_id)
+        if organization_id:
+            query = query.filter(Incident.organization_id == organization_id)
+        incident = query.first()
         if not incident:
             raise IncidentNotFoundError(incident_id)
 
@@ -120,6 +125,7 @@ class InvestigationService:
         # 7. Audit Logging & Persistence
         audit_entry = IncidentAuditLog(
             incident_id=incident.id,
+            organization_id=incident.organization_id or organization_id or DEFAULT_ORGANIZATION_ID,
             action="ai_investigation_run",
             previous_value=None,
             new_value=f"Analysis completed by {self.gemini_client.model}",
@@ -130,6 +136,7 @@ class InvestigationService:
 
         ai_record = IncidentAIAnalysis(
             incident_id=incident.id,
+            organization_id=incident.organization_id or organization_id or DEFAULT_ORGANIZATION_ID,
             analysis_type="incident_summary",
             query=None,
             model=self.gemini_client.model,
@@ -155,13 +162,17 @@ class InvestigationService:
         question: str,
         actor: str = "soc_analyst",
         client_key: Optional[str] = None,
+        organization_id: Optional[str] = None,
     ) -> AnalystQuestionResponse:
         """Answers an analyst question grounded strictly in incident evidence."""
         # 1. Rate limiting check
         self.check_rate_limit(client_key or incident_id)
 
-        # 2. Retrieve Incident
-        incident = db.query(Incident).filter(Incident.id == incident_id).first()
+        # 2. Retrieve Incident (tenant-scoped when organization_id provided)
+        query = db.query(Incident).filter(Incident.id == incident_id)
+        if organization_id:
+            query = query.filter(Incident.organization_id == organization_id)
+        incident = query.first()
         if not incident:
             raise IncidentNotFoundError(incident_id)
 
@@ -190,6 +201,7 @@ class InvestigationService:
         # 7. Audit Logging & Persistence
         audit_entry = IncidentAuditLog(
             incident_id=incident.id,
+            organization_id=incident.organization_id or organization_id or DEFAULT_ORGANIZATION_ID,
             action="ai_analyst_question",
             previous_value=None,
             new_value=f"Question: {question[:100]}...",
@@ -200,6 +212,7 @@ class InvestigationService:
 
         ai_record = IncidentAIAnalysis(
             incident_id=incident.id,
+            organization_id=incident.organization_id or organization_id or DEFAULT_ORGANIZATION_ID,
             analysis_type="analyst_query",
             query=question,
             model=self.gemini_client.model,
@@ -223,11 +236,20 @@ class InvestigationService:
         db: Session,
         incident_id: str,
         limit: int = 20,
+        organization_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Retrieves prior AI investigation records and analyst Q&A history."""
+        inc_query = db.query(Incident).filter(Incident.id == incident_id)
+        if organization_id:
+            inc_query = inc_query.filter(Incident.organization_id == organization_id)
+        if not inc_query.first():
+            raise IncidentNotFoundError(incident_id)
+
+        query = db.query(IncidentAIAnalysis).filter(IncidentAIAnalysis.incident_id == incident_id)
+        if organization_id:
+            query = query.filter(IncidentAIAnalysis.organization_id == organization_id)
         records = (
-            db.query(IncidentAIAnalysis)
-            .filter(IncidentAIAnalysis.incident_id == incident_id)
+            query
             .order_by(IncidentAIAnalysis.created_at.desc())
             .limit(limit)
             .all()

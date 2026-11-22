@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { EventDetailsModal, SecurityEventDetail } from './EventDetailsModal';
 import { EventImportModal } from './EventImportModal';
+import { apiFetch } from '../lib/apiClient';
 
 interface EventStats {
   total_events: number;
@@ -54,7 +55,7 @@ export const EventExplorer: React.FC = () => {
 
   const fetchStats = async () => {
     try {
-      const res = await fetch('/api/v1/events/stats/summary');
+      const res = await apiFetch('/api/v1/events/stats/summary');
       if (res.ok) {
         const data: EventStats = await res.json();
         setStats(data);
@@ -78,7 +79,7 @@ export const EventExplorer: React.FC = () => {
       if (statusFilter) params.append('status', statusFilter);
       if (eventTypeFilter) params.append('event_type', eventTypeFilter);
 
-      const res = await fetch(`/api/v1/events?${params.toString()}`);
+      const res = await apiFetch(`/api/v1/events?${params.toString()}`);
       if (!res.ok) {
         throw new Error(`HTTP error ${res.status}: ${res.statusText}`);
       }
@@ -96,7 +97,7 @@ export const EventExplorer: React.FC = () => {
 
   const inspectEvent = async (eventId: string) => {
     try {
-      const res = await fetch(`/api/v1/events/${eventId}`);
+      const res = await apiFetch(`/api/v1/events/${eventId}`);
       if (res.ok) {
         const fullEvent: SecurityEventDetail = await res.json();
         setSelectedEvent(fullEvent);

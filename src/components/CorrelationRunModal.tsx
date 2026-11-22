@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Zap,
 } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
 
 interface CorrelationRunModalProps {
   isOpen: boolean;
@@ -56,7 +57,7 @@ export const CorrelationRunModal: React.FC<CorrelationRunModalProps> = ({
         payload.min_severity = minSeverity;
       }
 
-      const res = await fetch('/api/v1/incidents/correlate', {
+      const res = await apiFetch('/api/v1/incidents/correlate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

@@ -46,6 +46,7 @@ def run_detection(
         start_time=params.start_time,
         end_time=params.end_time,
         limit=params.limit,
+        organization_id=current_user.organization_id,
     )
 
     return DetectionRunResponse(

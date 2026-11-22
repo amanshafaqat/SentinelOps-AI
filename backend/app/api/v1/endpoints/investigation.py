@@ -87,6 +87,7 @@ async def analyze_incident(
             incident_id=incident_id,
             actor=current_user.username,
             client_key=client_ip,
+            organization_id=current_user.organization_id,
         )
         return analysis
 
@@ -177,6 +178,7 @@ async def ask_analyst_question(
             question=payload.question,
             actor=current_user.username,
             client_key=client_ip,
+            organization_id=current_user.organization_id,
         )
         return response
 
@@ -250,5 +252,16 @@ def get_incident_ai_history(
     db: Session = Depends(get_db),
     current_user: AuthUser = Depends(require_permission("ai:investigate")),
 ):
-    history = default_investigation_service.get_incident_ai_history(db, incident_id)
-    return history
+    try:
+        history = default_investigation_service.get_incident_ai_history(
+            db,
+            incident_id,
+            organization_id=current_user.organization_id,
+        )
+        return history
+    except IncidentNotFoundError as e:
+        return format_error_response(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="INCIDENT_NOT_FOUND",
+            message=e.message,
+        )

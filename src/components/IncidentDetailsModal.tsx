@@ -34,6 +34,8 @@ import { IncidentInvestigationPanel } from './IncidentInvestigationPanel';
 import { InvestigationNotesPanel } from './InvestigationNotesPanel';
 import { InvestigationSummaryPanel } from './InvestigationSummaryPanel';
 import { InvestigationReportsPanel } from './InvestigationReportsPanel';
+import { apiFetch } from '../lib/apiClient';
+import { useAuth } from '../context/AuthContext';
 
 export interface IncidentAuditItem {
   id: string;
@@ -106,8 +108,9 @@ export const IncidentDetailsModal: React.FC<IncidentDetailsModalProps> = ({
   // Status mutation state
   const [selectedStatus, setSelectedStatus] = useState<string>('');
   const [selectedSeverity, setSelectedSeverity] = useState<string>('');
+  const { user } = useAuth();
   const [analystNotes, setAnalystNotes] = useState<string>('');
-  const [actorName, setActorName] = useState<string>('soc_analyst');
+  const actorName = user?.username || 'soc_analyst';
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateSuccess, setUpdateSuccess] = useState(false);
   const [expandedTimelineId, setExpandedTimelineId] = useState<string | null>(null);
@@ -124,7 +127,7 @@ export const IncidentDetailsModal: React.FC<IncidentDetailsModalProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/incidents/${id}`);
+      const res = await apiFetch(`/api/v1/incidents/${id}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to fetch incident details`);
       const data: IncidentDetail = await res.json();
       setIncident(data);
@@ -140,7 +143,7 @@ export const IncidentDetailsModal: React.FC<IncidentDetailsModalProps> = ({
   const fetchTimeline = async (id: string) => {
     setTimelineLoading(true);
     try {
-      const res = await fetch(`/api/v1/incidents/${id}/timeline`);
+      const res = await apiFetch(`/api/v1/incidents/${id}/timeline`);
       if (res.ok) {
         const data = await res.json();
         setTimelineItems(data.items || []);
@@ -169,7 +172,7 @@ export const IncidentDetailsModal: React.FC<IncidentDetailsModalProps> = ({
         body.severity = selectedSeverity;
       }
 
-      const res = await fetch(`/api/v1/incidents/${incident.id}`, {
+      const res = await apiFetch(`/api/v1/incidents/${incident.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

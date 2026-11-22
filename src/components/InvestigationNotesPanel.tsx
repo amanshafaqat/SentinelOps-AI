@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   MessageSquare,
 } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
 
 export interface CaseNoteItem {
   id: string;
@@ -49,6 +50,7 @@ export const InvestigationNotesPanel: React.FC<InvestigationNotesPanelProps> = (
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editContent, setEditContent] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     if (incidentId) {
@@ -60,7 +62,7 @@ export const InvestigationNotesPanel: React.FC<InvestigationNotesPanelProps> = (
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/incidents/${incidentId}/notes`);
+      const res = await apiFetch(`/api/v1/incidents/${incidentId}/notes`);
       if (!res.ok) {
         throw new Error('Unable to load investigation notes.');
       }
@@ -90,7 +92,7 @@ export const InvestigationNotesPanel: React.FC<InvestigationNotesPanelProps> = (
 
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/v1/incidents/${incidentId}/notes`, {
+      const res = await apiFetch(`/api/v1/incidents/${incidentId}/notes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -142,7 +144,7 @@ export const InvestigationNotesPanel: React.FC<InvestigationNotesPanelProps> = (
     setIsUpdating(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/incidents/${incidentId}/notes/${noteId}`, {
+      const res = await apiFetch(`/api/v1/incidents/${incidentId}/notes/${noteId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -170,12 +172,9 @@ export const InvestigationNotesPanel: React.FC<InvestigationNotesPanelProps> = (
   };
 
   const handleDeleteNote = async (noteId: string) => {
-    if (!confirm('Are you sure you want to delete this investigation note? This action will be audited.')) {
-      return;
-    }
-
+    setConfirmDeleteId(null);
     try {
-      const res = await fetch(`/api/v1/incidents/${incidentId}/notes/${noteId}?author=${encodeURIComponent(actorName || 'soc_analyst')}`, {
+      const res = await apiFetch(`/api/v1/incidents/${incidentId}/notes/${noteId}?author=${encodeURIComponent(actorName || 'soc_analyst')}`, {
         method: 'DELETE',
       });
 
@@ -337,18 +336,35 @@ export const InvestigationNotesPanel: React.FC<InvestigationNotesPanelProps> = (
                     <div className="flex items-center gap-1.5 opacity-80 group-hover:opacity-100">
                       <button
                         onClick={() => handleStartEdit(note)}
-                        className="p-1 rounded text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition-colors"
+                        className="p-1 rounded text-slate-400 hover:text-cyan-300 hover:bg-slate-800 transition-colors cursor-pointer"
                         title="Edit note"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
-                      <button
-                        onClick={() => handleDeleteNote(note.id)}
-                        className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-slate-800 transition-colors"
-                        title="Delete note"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {confirmDeleteId === note.id ? (
+                        <div className="flex items-center gap-1 text-[10px] font-mono">
+                          <button
+                            onClick={() => handleDeleteNote(note.id)}
+                            className="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white cursor-pointer"
+                          >
+                            Confirm Delete
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmDeleteId(note.id)}
+                          className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                          title="Delete note"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

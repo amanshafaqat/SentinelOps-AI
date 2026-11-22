@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { IncidentSummaryItem } from './IncidentsExplorer';
 import { IncidentDetailsModal } from './IncidentDetailsModal';
+import { apiFetch } from '../lib/apiClient';
 
 interface EventStats {
   total_events: number;
@@ -76,11 +77,11 @@ export const SocOverviewDashboard: React.FC<SocOverviewDashboardProps> = ({
     setError(null);
     try {
       const [evRes, alRes, incRes, recIncRes, recAlRes] = await Promise.all([
-        fetch('/api/v1/events/stats/summary'),
-        fetch('/api/v1/alerts/stats'),
-        fetch('/api/v1/incidents/stats'),
-        fetch('/api/v1/incidents?page=1&page_size=5'),
-        fetch('/api/v1/alerts?page=1&page_size=5'),
+        apiFetch('/api/v1/events/stats/summary'),
+        apiFetch('/api/v1/alerts/stats'),
+        apiFetch('/api/v1/incidents/stats'),
+        apiFetch('/api/v1/incidents?page=1&page_size=5'),
+        apiFetch('/api/v1/alerts?page=1&page_size=5'),
       ]);
 
       if (evRes.ok) setEventStats(await evRes.json());
@@ -105,7 +106,7 @@ export const SocOverviewDashboard: React.FC<SocOverviewDashboardProps> = ({
     setIsSeedingDemo(true);
     setSeedSuccessMsg(null);
     try {
-      const res = await fetch('/api/v1/system/demo/seed', { method: 'POST' });
+      const res = await apiFetch('/api/v1/system/demo/seed', { method: 'POST' });
       if (!res.ok) {
         if (res.status === 403) {
           throw new Error('Demo scenario seeding is disabled in production environments.');

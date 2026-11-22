@@ -49,7 +49,7 @@ def list_alerts(
     current_user: AuthUser = Depends(require_permission("alerts:read")),
 ) -> PaginatedAlertsResponse:
     """List alerts with pagination and multidimensional filtering."""
-    base_query = select(Alert)
+    base_query = select(Alert).where(Alert.organization_id == current_user.organization_id)
 
     if severity:
         base_query = base_query.where(Alert.severity == severity.lower())
@@ -134,23 +134,24 @@ def get_alert_stats(
     current_user: AuthUser = Depends(require_permission("alerts:read")),
 ) -> AlertStatsResponse:
     """Return aggregated alert metrics."""
-    total = db.scalar(select(func.count(Alert.id))) or 0
+    org_filter = Alert.organization_id == current_user.organization_id
+    total = db.scalar(select(func.count(Alert.id)).where(org_filter)) or 0
 
     # Severity distribution
     sev_rows = db.execute(
-        select(Alert.severity, func.count(Alert.id)).group_by(Alert.severity)
+        select(Alert.severity, func.count(Alert.id)).where(org_filter).group_by(Alert.severity)
     ).all()
     by_severity: Dict[str, int] = {s: c for s, c in sev_rows}
 
     # Status distribution
     status_rows = db.execute(
-        select(Alert.status, func.count(Alert.id)).group_by(Alert.status)
+        select(Alert.status, func.count(Alert.id)).where(org_filter).group_by(Alert.status)
     ).all()
     by_status: Dict[str, int] = {st: c for st, c in status_rows}
 
     # Rule distribution
     rule_rows = db.execute(
-        select(Alert.rule_id, func.count(Alert.id)).group_by(Alert.rule_id)
+        select(Alert.rule_id, func.count(Alert.id)).where(org_filter).group_by(Alert.rule_id)
     ).all()
     by_rule: Dict[str, int] = {r: c for r, c in rule_rows}
 
@@ -179,7 +180,10 @@ def get_alert(
         .options(
             joinedload(Alert.evidence).joinedload(AlertEvidence.event)
         )
-        .where(Alert.id == alert_id)
+        .where(
+            Alert.id == alert_id,
+            Alert.organization_id == current_user.organization_id,
+        )
     )
     alert = db.scalar(stmt)
 
@@ -241,7 +245,12 @@ def update_alert_status(
     current_user: AuthUser = Depends(require_permission("alerts:modify")),
 ) -> AlertResponse:
     """Update status of an alert."""
-    alert = db.scalar(select(Alert).where(Alert.id == alert_id))
+    alert = db.scalar(
+        select(Alert).where(
+            Alert.id == alert_id,
+            Alert.organization_id == current_user.organization_id,
+        )
+    )
     if not alert:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

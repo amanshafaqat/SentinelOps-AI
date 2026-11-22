@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
-from backend.app.core.auth import AuthUser, get_current_user
+from backend.app.core.auth import AuthUser, require_permission
 from backend.app.db.session import get_db
 from backend.app.services.demo_seeder import seed_demo_pipeline
 
@@ -48,7 +48,7 @@ async def get_system_info() -> SystemInfoResponse:
             "Explainable Incident Correlation",
             "Evidence-Grounded AI Investigation Copilot",
             "Audited Incident Lifecycle & Case Notes",
-            "Server-Side Authorization Matrix",
+            "Multi-Tenant Isolation & Server-Side RBAC",
         ],
     )
 
@@ -60,15 +60,19 @@ async def get_system_info() -> SystemInfoResponse:
     description="Seeds realistic telemetry for demonstration scenarios in development mode.",
 )
 def run_demo_seed(
-    current_user: AuthUser = Depends(get_current_user),
+    current_user: AuthUser = Depends(require_permission("events:write")),
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Execute end-to-end demo seeding pipeline. Disabled in production."""
+    """Execute end-to-end demo seeding pipeline scoped to the user's organization. Disabled in production."""
     if settings.is_production:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Demo database seeding is disabled in production environments.",
         )
-    result = seed_demo_pipeline(db=db, force_reset=True)
+    result = seed_demo_pipeline(
+        db=db,
+        force_reset=True,
+        organization_id=current_user.organization_id,
+    )
     return result
 

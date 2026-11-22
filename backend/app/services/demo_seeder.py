@@ -13,6 +13,7 @@ import uuid
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 
+from backend.app.models.auth import DEFAULT_ORGANIZATION_ID
 from backend.app.models.event import SecurityEvent
 from backend.app.models.alert import Alert, AlertEvidence
 from backend.app.models.incident import Incident, IncidentAuditLog
@@ -173,16 +174,22 @@ def generate_demo_events() -> List[dict]:
     return events
 
 
-def seed_demo_pipeline(db: Session, force_reset: bool = True) -> Dict[str, Any]:
-    """Execute end-to-end Demo Seeding: Events -> Detection Engine -> Correlation Engine -> Incidents."""
-    logger.info("Executing demo pipeline seed...")
+def seed_demo_pipeline(
+    db: Session,
+    force_reset: bool = True,
+    organization_id: str = DEFAULT_ORGANIZATION_ID,
+) -> Dict[str, Any]:
+    """Execute end-to-end Demo Seeding scoped to an organization."""
+    logger.info(f"Executing demo pipeline seed for organization {organization_id}...")
 
     if force_reset:
-        db.query(IncidentAuditLog).delete()
-        db.query(AlertEvidence).delete()
-        db.query(Alert).delete()
-        db.query(Incident).delete()
-        db.query(SecurityEvent).delete()
+        db.query(IncidentAuditLog).filter(IncidentAuditLog.organization_id == organization_id).delete(synchronize_session=False)
+        org_alert_ids = [r[0] for r in db.query(Alert.id).filter(Alert.organization_id == organization_id).all()]
+        if org_alert_ids:
+            db.query(AlertEvidence).filter(AlertEvidence.alert_id.in_(org_alert_ids)).delete(synchronize_session=False)
+        db.query(Alert).filter(Alert.organization_id == organization_id).delete(synchronize_session=False)
+        db.query(Incident).filter(Incident.organization_id == organization_id).delete(synchronize_session=False)
+        db.query(SecurityEvent).filter(SecurityEvent.organization_id == organization_id).delete(synchronize_session=False)
         db.commit()
 
     # 1. Ingest Security Events
@@ -190,6 +197,7 @@ def seed_demo_pipeline(db: Session, force_reset: bool = True) -> Dict[str, Any]:
     saved_events = []
     for item in raw_events:
         evt = SecurityEvent(
+            organization_id=organization_id,
             timestamp=datetime.fromisoformat(item["timestamp"]),
             event_type=item["event_type"],
             source=item["source"],
@@ -211,17 +219,27 @@ def seed_demo_pipeline(db: Session, force_reset: bool = True) -> Dict[str, Any]:
     db.commit()
 
     # 2. Run Detection Engine
-    det_summary = default_detection_engine.run_detection(db=db, time_window_minutes=120)
+    det_summary = default_detection_engine.run_detection(
+        db=db,
+        time_window_minutes=120,
+        organization_id=organization_id,
+    )
 
     # 3. Run Correlation Engine
     corr_summary = default_correlation_engine.run_correlation(
         db=db,
         time_window_minutes=120,
         force_recorrelate=False,
+        organization_id=organization_id,
     )
 
     # 4. Fetch created incidents
-    incidents = db.query(Incident).order_by(Incident.created_at.desc()).all()
+    incidents = (
+        db.query(Incident)
+        .filter(Incident.organization_id == organization_id)
+        .order_by(Incident.created_at.desc())
+        .all()
+    )
 
     return {
         "status": "success",

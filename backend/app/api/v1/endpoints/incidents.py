@@ -87,6 +87,7 @@ def correlate_incidents(
         time_window_minutes=params.time_window_minutes,
         min_severity=params.min_severity,
         force_recorrelate=params.force_recorrelate,
+        organization_id=current_user.organization_id,
     )
 
     return CorrelateResponse(
@@ -113,12 +114,14 @@ def get_incident_stats(
     current_user: AuthUser = Depends(require_permission("incidents:read")),
 ) -> IncidentStatsResponse:
     """Retrieve statistical distribution of security incidents."""
-    total_incidents = db.scalar(select(func.count(Incident.id))) or 0
+    org_filter = Incident.organization_id == current_user.organization_id
+    total_incidents = db.scalar(select(func.count(Incident.id)).where(org_filter)) or 0
 
     open_incidents = (
         db.scalar(
             select(func.count(Incident.id)).where(
-                Incident.status.in_(["new", "investigating"])
+                org_filter,
+                Incident.status.in_(["new", "investigating"]),
             )
         )
         or 0
@@ -126,7 +129,7 @@ def get_incident_stats(
 
     # By Severity
     sev_rows = db.execute(
-        select(Incident.severity, func.count(Incident.id)).group_by(Incident.severity)
+        select(Incident.severity, func.count(Incident.id)).where(org_filter).group_by(Incident.severity)
     ).all()
     by_severity = {row[0]: row[1] for row in sev_rows}
     for s in VALID_SEVERITIES:
@@ -134,7 +137,7 @@ def get_incident_stats(
 
     # By Status
     status_rows = db.execute(
-        select(Incident.status, func.count(Incident.id)).group_by(Incident.status)
+        select(Incident.status, func.count(Incident.id)).where(org_filter).group_by(Incident.status)
     ).all()
     by_status = {row[0]: row[1] for row in status_rows}
     for st in VALID_STATUSES:
@@ -142,7 +145,13 @@ def get_incident_stats(
 
     # Average alerts per incident
     total_alerts_in_incidents = (
-        db.scalar(select(func.count(Alert.id)).where(Alert.incident_id.is_not(None))) or 0
+        db.scalar(
+            select(func.count(Alert.id)).where(
+                Alert.organization_id == current_user.organization_id,
+                Alert.incident_id.is_not(None),
+            )
+        )
+        or 0
     )
     avg_alerts = (
         round(total_alerts_in_incidents / total_incidents, 2)
@@ -179,7 +188,7 @@ def list_incidents(
     current_user: AuthUser = Depends(require_permission("incidents:read")),
 ) -> PaginatedIncidentsResponse:
     """List incidents with filtering and pagination."""
-    base_query = select(Incident)
+    base_query = select(Incident).where(Incident.organization_id == current_user.organization_id)
 
     if severity:
         base_query = base_query.where(Incident.severity == severity.lower())
@@ -280,7 +289,10 @@ def get_incident(
             joinedload(Incident.notes),
             joinedload(Incident.reports),
         )
-        .where(Incident.id == incident_id)
+        .where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
     )
     incident = db.scalar(stmt)
     if not incident:
@@ -391,7 +403,10 @@ def get_incident_timeline(
             joinedload(Incident.alerts).joinedload(Alert.evidence).joinedload(AlertEvidence.event),
             joinedload(Incident.audit_logs),
         )
-        .where(Incident.id == incident_id)
+        .where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
     )
     if not incident:
         raise NotFoundError(
@@ -508,7 +523,10 @@ def update_incident(
             joinedload(Incident.alerts).joinedload(Alert.evidence),
             joinedload(Incident.audit_logs),
         )
-        .where(Incident.id == incident_id)
+        .where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
     )
     if not incident:
         raise NotFoundError(
@@ -545,6 +563,7 @@ def update_incident(
             incident.status = normalized_status
             audit = IncidentAuditLog(
                 incident_id=incident.id,
+                organization_id=current_user.organization_id,
                 action="status_change",
                 previous_value=prev_status,
                 new_value=normalized_status,
@@ -566,6 +585,7 @@ def update_incident(
             incident.severity = normalized_sev
             audit = IncidentAuditLog(
                 incident_id=incident.id,
+                organization_id=current_user.organization_id,
                 action="severity_change",
                 previous_value=prev_sev,
                 new_value=normalized_sev,
@@ -584,6 +604,7 @@ def update_incident(
     if payload.notes and not payload.status and not payload.severity:
         audit = IncidentAuditLog(
             incident_id=incident.id,
+            organization_id=current_user.organization_id,
             action="analyst_note",
             previous_value=None,
             new_value=None,
@@ -596,7 +617,7 @@ def update_incident(
     db.commit()
     db.refresh(incident)
 
-    return get_incident(incident_id=incident_id, db=db)
+    return get_incident(incident_id=incident_id, db=db, current_user=current_user)
 
 
 # ============================================================================
@@ -617,7 +638,12 @@ def add_case_note(
     db: Session = Depends(get_db),
 ) -> CaseNoteResponse:
     """Add a validated analyst investigation note to the incident case."""
-    incident = db.scalar(select(Incident).where(Incident.id == incident_id))
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
+    )
     if not incident:
         raise NotFoundError(
             message=f"Incident with ID '{incident_id}' not found.",
@@ -635,6 +661,7 @@ def add_case_note(
     note = CaseNote(
         id=str(uuid.uuid4()),
         incident_id=incident.id,
+        organization_id=current_user.organization_id,
         author=author,
         content=content,
         created_at=datetime.now(timezone.utc),
@@ -646,6 +673,7 @@ def add_case_note(
     preview = content[:80] + ("..." if len(content) > 80 else "")
     audit = IncidentAuditLog(
         incident_id=incident.id,
+        organization_id=current_user.organization_id,
         action="NOTE_ADDED",
         previous_value=None,
         new_value=note.id,
@@ -677,10 +705,16 @@ def add_case_note(
 )
 def list_case_notes(
     incident_id: str,
+    current_user: AuthUser = Depends(require_permission("notes:read")),
     db: Session = Depends(get_db),
 ) -> CaseNoteListResponse:
     """Retrieve all case notes for an incident."""
-    incident = db.scalar(select(Incident).where(Incident.id == incident_id))
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
+    )
     if not incident:
         raise NotFoundError(
             message=f"Incident with ID '{incident_id}' not found.",
@@ -732,7 +766,12 @@ def update_case_note(
     db: Session = Depends(get_db),
 ) -> CaseNoteResponse:
     """Edit an existing analyst note and record the audit entry."""
-    incident = db.scalar(select(Incident).where(Incident.id == incident_id))
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
+    )
     if not incident:
         raise NotFoundError(
             message=f"Incident with ID '{incident_id}' not found.",
@@ -766,6 +805,7 @@ def update_case_note(
     # Auditing edit
     audit = IncidentAuditLog(
         incident_id=incident.id,
+        organization_id=current_user.organization_id,
         action="NOTE_UPDATED",
         previous_value=prev_preview,
         new_value=note.content[:60],
@@ -802,7 +842,12 @@ def delete_case_note(
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
     """Delete an analyst note with audit logging."""
-    incident = db.scalar(select(Incident).where(Incident.id == incident_id))
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
+    )
     if not incident:
         raise NotFoundError(
             message=f"Incident with ID '{incident_id}' not found.",
@@ -832,11 +877,12 @@ def delete_case_note(
     db.delete(note)
     audit = IncidentAuditLog(
         incident_id=incident.id,
+        organization_id=current_user.organization_id,
         action="NOTE_DELETED",
         previous_value=note_id,
         new_value=None,
-        notes=f"Note deleted by {author}: {note.content[:60]}...",
-        actor=author or "soc_analyst",
+        notes=f"Note deleted by {actor}: {note.content[:60]}...",
+        actor=actor,
     )
     db.add(audit)
 
@@ -875,7 +921,12 @@ def get_incident_history(
     db: Session = Depends(get_db),
 ) -> List[IncidentAuditLogResponse]:
     """Retrieve complete audit history and activity stream for an incident."""
-    incident = db.scalar(select(Incident).where(Incident.id == incident_id))
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
+    )
     if not incident:
         raise NotFoundError(
             message=f"Incident with ID '{incident_id}' not found.",
@@ -930,7 +981,10 @@ def generate_investigation_report(
     incident = db.scalar(
         select(Incident)
         .options(joinedload(Incident.alerts))
-        .where(Incident.id == incident_id)
+        .where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
     )
     if not incident:
         raise NotFoundError(
@@ -966,6 +1020,7 @@ def generate_investigation_report(
     report = InvestigationReport(
         id=str(uuid.uuid4()),
         incident_id=incident.id,
+        organization_id=current_user.organization_id,
         title=generated["title"],
         report_type=payload.report_type or "investigation_summary",
         generated_by=generator_actor,
@@ -980,6 +1035,7 @@ def generate_investigation_report(
     # Auditing report generation
     audit = IncidentAuditLog(
         incident_id=incident.id,
+        organization_id=current_user.organization_id,
         action="REPORT_GENERATED",
         previous_value=None,
         new_value=report.id,
@@ -1025,7 +1081,12 @@ def list_investigation_reports(
     db: Session = Depends(get_db),
 ) -> InvestigationReportListResponse:
     """Retrieve all reports generated for the incident."""
-    incident = db.scalar(select(Incident).where(Incident.id == incident_id))
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
+    )
     if not incident:
         raise NotFoundError(
             message=f"Incident with ID '{incident_id}' not found.",
@@ -1078,7 +1139,12 @@ def preview_investigation_report(
     db: Session = Depends(get_db),
 ) -> InvestigationReportResponse:
     """Retrieve the latest report or generate a fresh preview for the incident."""
-    incident = db.scalar(select(Incident).where(Incident.id == incident_id))
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
+    )
     if not incident:
         raise NotFoundError(
             message=f"Incident with ID '{incident_id}' not found.",
@@ -1144,7 +1210,12 @@ def get_investigation_report(
     db: Session = Depends(get_db),
 ) -> InvestigationReportResponse:
     """Retrieve a specific report by UUID."""
-    incident = db.scalar(select(Incident).where(Incident.id == incident_id))
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
+    )
     if not incident:
         raise NotFoundError(
             message=f"Incident with ID '{incident_id}' not found.",
@@ -1191,7 +1262,12 @@ def export_investigation_report(
     db: Session = Depends(get_db),
 ):
     """Export and download a report in HTML, JSON, or Markdown format."""
-    incident = db.scalar(select(Incident).where(Incident.id == incident_id))
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
+    )
     if not incident:
         raise NotFoundError(
             message=f"Incident with ID '{incident_id}' not found.",
@@ -1215,6 +1291,7 @@ def export_investigation_report(
     # Auditing export
     audit = IncidentAuditLog(
         incident_id=incident.id,
+        organization_id=current_user.organization_id,
         action="REPORT_EXPORTED",
         previous_value=None,
         new_value=report.id,
@@ -1272,7 +1349,12 @@ def export_latest_investigation_report(
     db: Session = Depends(get_db),
 ):
     """Export the most recently generated report for this incident, generating one if needed."""
-    incident = db.scalar(select(Incident).where(Incident.id == incident_id))
+    incident = db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.organization_id == current_user.organization_id,
+        )
+    )
     if not incident:
         raise NotFoundError(
             message=f"Incident with ID '{incident_id}' not found.",
@@ -1294,6 +1376,7 @@ def export_latest_investigation_report(
         report = InvestigationReport(
             id=str(uuid.uuid4()),
             incident_id=incident.id,
+            organization_id=current_user.organization_id,
             title=generated["title"],
             report_type="investigation_summary",
             generated_by=actor,

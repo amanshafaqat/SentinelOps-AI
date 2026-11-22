@@ -21,6 +21,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { IncidentDetail } from './IncidentDetailsModal';
+import { apiFetch } from '../lib/apiClient';
 
 interface InvestigationSummaryPanelProps {
   incident: IncidentDetail;
@@ -49,7 +50,7 @@ export const InvestigationSummaryPanel: React.FC<InvestigationSummaryPanelProps>
   const fetchLatestAiAnalysis = async (id: string) => {
     setLoadingAi(true);
     try {
-      const res = await fetch(`/api/v1/incidents/${id}/ai-history`);
+      const res = await apiFetch(`/api/v1/incidents/${id}/ai-history`);
       if (res.ok) {
         const data = await res.json();
         if (data.analyses && data.analyses.length > 0) {

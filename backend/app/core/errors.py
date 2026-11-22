@@ -71,6 +71,7 @@ def format_error_response(
     code: str,
     message: str,
     details: Optional[Any] = None,
+    headers: Optional[Dict[str, str]] = None,
 ) -> JSONResponse:
     """Builds a consistent, structured JSON error envelope."""
     payload: Dict[str, Any] = {
@@ -82,7 +83,7 @@ def format_error_response(
     }
     if details:
         payload["error"]["details"] = details
-    return JSONResponse(status_code=status_code, content=payload)
+    return JSONResponse(status_code=status_code, content=payload, headers=headers)
 
 
 async def sentinelops_exception_handler(request: Request, exc: SentinelOpsException) -> JSONResponse:
@@ -125,6 +126,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
         403: "FORBIDDEN",
         404: "NOT_FOUND",
         405: "METHOD_NOT_ALLOWED",
+        409: "CONFLICT",
         429: "TOO_MANY_REQUESTS",
         500: "INTERNAL_SERVER_ERROR",
         503: "SERVICE_UNAVAILABLE",
@@ -134,6 +136,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
         status_code=exc.status_code,
         code=code,
         message=str(exc.detail) if exc.detail else "An HTTP error occurred.",
+        headers=getattr(exc, "headers", None),
     )
 
 

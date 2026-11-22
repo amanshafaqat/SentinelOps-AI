@@ -18,6 +18,7 @@ from backend.app.detection.core import (
     DetectionRule,
 )
 from backend.app.detection.rules import DEFAULT_RULES
+from backend.app.models.auth import DEFAULT_ORGANIZATION_ID
 from backend.app.models.alert import Alert, AlertEvidence
 from backend.app.models.event import SecurityEvent
 
@@ -82,22 +83,17 @@ class DetectionEngine:
         start_time: Optional[datetime] = None,
         end_time: Optional[datetime] = None,
         limit: int = 1000,
+        organization_id: Optional[str] = None,
     ) -> DetectionRunSummary:
-        """Execute detection rules against security events with deduplication and persistence.
-
-        Args:
-            db: Active SQLAlchemy database session
-            events: Optional pre-loaded event list. If None, queries DB based on filters.
-            time_window_minutes: Optional window for scoping query to recent events.
-            start_time: Optional lower bound timestamp filter.
-            end_time: Optional upper bound timestamp filter.
-            limit: Maximum events to load from DB for this detection sweep.
-        """
+        """Execute detection rules against security events with deduplication and persistence."""
         start_mono = time.monotonic()
 
         # 1. Fetch events from database if not provided
         if events is None:
             query = select(SecurityEvent).order_by(SecurityEvent.timestamp.asc())
+
+            if organization_id:
+                query = query.where(SecurityEvent.organization_id == organization_id)
 
             if start_time:
                 query = query.where(SecurityEvent.timestamp >= start_time)
@@ -151,8 +147,15 @@ class DetectionEngine:
             )
 
         # 4. Deterministic Deduplication Check
-        # Check both the database and intra-run candidate duplicates
-        candidate_dedup_keys = [c.dedup_key for c in raw_candidates]
+        # Scope dedup_key per non-default organization so tenants don't collide on identical IPs/users
+        target_org_id = organization_id or (events[0].organization_id if events else None) or DEFAULT_ORGANIZATION_ID
+
+        def _scoped_dedup_key(raw_key: str) -> str:
+            if target_org_id != DEFAULT_ORGANIZATION_ID:
+                return f"{target_org_id}::{raw_key}"
+            return raw_key
+
+        candidate_dedup_keys = [_scoped_dedup_key(c.dedup_key) for c in raw_candidates]
 
         # Query existing alerts matching candidate dedup keys
         existing_alerts_stmt = select(Alert.dedup_key).where(Alert.dedup_key.in_(candidate_dedup_keys))
@@ -163,21 +166,23 @@ class DetectionEngine:
         alerts_deduplicated = 0
 
         for candidate in raw_candidates:
-            if candidate.dedup_key in existing_keys or candidate.dedup_key in seen_keys_in_run:
+            scoped_key = _scoped_dedup_key(candidate.dedup_key)
+            if scoped_key in existing_keys or scoped_key in seen_keys_in_run:
                 alerts_deduplicated += 1
                 continue
 
-            seen_keys_in_run.add(candidate.dedup_key)
+            seen_keys_in_run.add(scoped_key)
 
             # Construct new Alert model instance
             alert = Alert(
+                organization_id=target_org_id,
                 rule_id=candidate.rule_id,
                 rule_name=candidate.rule_name,
                 title=candidate.title,
                 description=candidate.description,
                 severity=candidate.severity.value,
                 status="new",
-                dedup_key=candidate.dedup_key,
+                dedup_key=scoped_key,
                 affected_user=candidate.affected_user,
                 affected_ip=candidate.affected_ip,
                 affected_hostname=candidate.affected_hostname,

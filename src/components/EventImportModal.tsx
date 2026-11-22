@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Sparkles,
 } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
 
 interface ImportSummary {
   total_records: number;
@@ -95,7 +96,7 @@ export const EventImportModal: React.FC<EventImportModalProps> = ({
     formData.append('file', file);
 
     try {
-      const res = await fetch('/api/v1/events/import', {
+      const res = await apiFetch('/api/v1/events/import', {
         method: 'POST',
         body: formData,
       });
@@ -119,13 +120,6 @@ export const EventImportModal: React.FC<EventImportModalProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/events/import`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
-      // Or fetch from demo file endpoint or load pre-packaged data
       const demoRes = await fetch(type === 'json' ? '/data/demo_security_events.json' : '/data/demo_security_events.csv');
       if (!demoRes.ok) {
         // Fallback: trigger batch API with the built-in json demo events
@@ -167,7 +161,7 @@ export const EventImportModal: React.FC<EventImportModalProps> = ({
             message: "COMMAND=/bin/bash executed by user svc-deploy with sudo privileges"
           }
         ];
-        const batchRes = await fetch('/api/v1/events/batch', {
+        const batchRes = await apiFetch('/api/v1/events/batch', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(samplePayload),
@@ -183,7 +177,7 @@ export const EventImportModal: React.FC<EventImportModalProps> = ({
       });
       const fd = new FormData();
       fd.append('file', demoFile);
-      const uploadRes = await fetch('/api/v1/events/import', {
+      const uploadRes = await apiFetch('/api/v1/events/import', {
         method: 'POST',
         body: fd,
       });

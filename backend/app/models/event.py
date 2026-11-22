@@ -15,11 +15,13 @@ from sqlalchemy import (
     DateTime,
     Text,
     Index,
+    ForeignKey,
     JSON,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from backend.app.db.base import Base
+from backend.app.models.auth import DEFAULT_ORGANIZATION_ID
 
 
 class SecurityEvent(Base):
@@ -34,6 +36,15 @@ class SecurityEvent(Base):
         default=lambda: str(uuid.uuid4()),
         index=True,
         doc="Unique UUID identifier for the security event",
+    )
+
+    organization_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+        default=DEFAULT_ORGANIZATION_ID,
+        doc="Owning organization ID for multi-tenant isolation",
     )
 
     # Core Event Attributes
@@ -169,6 +180,7 @@ class SecurityEvent(Base):
         """Serialize event to dictionary format."""
         return {
             "id": self.id,
+            "organization_id": self.organization_id,
             "timestamp": self.timestamp.isoformat() if self.timestamp else None,
             "event_type": self.event_type,
             "source": self.source,

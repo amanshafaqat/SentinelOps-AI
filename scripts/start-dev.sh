@@ -13,7 +13,7 @@ if [ ! -f "/app/applet/.venv/bin/uvicorn" ]; then
 fi
 
 echo "[start-dev] Starting FastAPI backend on port 8001..."
-/app/applet/.venv/bin/python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8001 &
+/app/applet/.venv/bin/python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8001 --no-server-header &
 BACKEND_PID=$!
 
 cleanup() {

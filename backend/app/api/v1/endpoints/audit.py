@@ -47,11 +47,16 @@ def get_audit_logs(
     action: Optional[str] = Query(default=None, description="Filter by action type"),
     actor: Optional[str] = Query(default=None, description="Filter by actor handle"),
     incident_id: Optional[str] = Query(default=None, description="Filter by incident UUID"),
-    current_user: AuthUser = Depends(require_permission("audit:read")),
+    organization_id: Optional[str] = Query(default=None, description="Optional filter by organization ID"),
+    current_user: AuthUser = Depends(require_permission("audit:read_global")),
     db: Session = Depends(get_db),
 ) -> AuditLogListResponse:
     query = select(IncidentAuditLog)
     count_query = select(func.count(IncidentAuditLog.id))
+
+    if organization_id:
+        query = query.where(IncidentAuditLog.organization_id == organization_id.strip())
+        count_query = count_query.where(IncidentAuditLog.organization_id == organization_id.strip())
 
     if action:
         query = query.where(IncidentAuditLog.action == action.strip().upper())

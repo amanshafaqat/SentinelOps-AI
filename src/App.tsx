@@ -7,6 +7,10 @@ import {
   ListFilter,
   AlertTriangle,
   Shield,
+  LogOut,
+  Building2,
+  Loader2,
+  Lock,
 } from 'lucide-react';
 import { EventExplorer } from './components/EventExplorer';
 import { AlertsExplorer } from './components/AlertsExplorer';
@@ -14,6 +18,10 @@ import { IncidentsExplorer } from './components/IncidentsExplorer';
 import { SocOverviewDashboard } from './components/SocOverviewDashboard';
 import { AlertDetailsModal } from './components/AlertDetailsModal';
 import { IncidentDetailsModal } from './components/IncidentDetailsModal';
+import { AuthGate } from './components/AuthGate';
+import { AdminConsole } from './components/AdminConsole';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { apiFetch } from './lib/apiClient';
 
 interface HealthData {
   status: string;
@@ -23,13 +31,14 @@ interface HealthData {
   timestamp: string;
 }
 
-export default function App() {
+function AuthenticatedWorkspace() {
+  const { user, logout } = useAuth();
   const [health, setHealth] = useState<HealthData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastCheck, setLastCheck] = useState<string>('');
   const [latency, setLatency] = useState<number | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'incidents' | 'alerts' | 'events' | 'rules'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'incidents' | 'alerts' | 'events' | 'rules' | 'admin'>('overview');
 
   // Inspection modals accessible from anywhere
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
@@ -41,7 +50,7 @@ export default function App() {
     const start = performance.now();
 
     try {
-      const res = await fetch('/api/v1/health');
+      const res = await apiFetch('/api/v1/health');
       const elapsed = Math.round(performance.now() - start);
       setLatency(elapsed);
 
@@ -71,11 +80,17 @@ export default function App() {
     fetchHealthAndInfo();
   }, []);
 
+  useEffect(() => {
+    if (activeTab === 'admin' && user?.role !== 'admin') {
+      setActiveTab('overview');
+    }
+  }, [activeTab, user?.role]);
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-rose-500/20 selection:text-rose-400">
       {/* Top SOC Navbar */}
       <header className="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center space-x-3">
             <div className="p-2 bg-rose-500/10 border border-rose-500/30 rounded-lg text-rose-400 shadow-[0_0_15px_rgba(244,63,94,0.15)]">
               <ShieldAlert className="w-6 h-6" />
@@ -95,7 +110,20 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-2.5 sm:space-x-3">
+            {/* Authenticated Tenant & Role */}
+            {user && (
+              <div className="hidden md:flex items-center space-x-2 px-3 py-1.5 rounded-md bg-slate-900 border border-slate-800 text-xs font-mono">
+                <Building2 className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="text-slate-200 font-semibold max-w-[140px] truncate">{user.organization_name}</span>
+                <span className="text-slate-600">|</span>
+                <span className="text-slate-300">{user.username}</span>
+                <span className="px-1.5 py-0.5 rounded text-[10px] uppercase bg-slate-800 text-cyan-300 border border-slate-700">
+                  {user.role}
+                </span>
+              </div>
+            )}
+
             {/* Health Badge */}
             <div className="flex items-center space-x-2 px-3 py-1.5 rounded-md bg-slate-900 border border-slate-800 text-xs font-mono">
               <span className="relative flex h-2.5 w-2.5">
@@ -106,7 +134,7 @@ export default function App() {
                 Backend: <strong className={error ? 'text-amber-400' : 'text-emerald-400'}>{health?.status || 'connected'}</strong>
               </span>
               {latency !== null && (
-                <span className="text-slate-500 border-l border-slate-800 pl-2">
+                <span className="text-slate-500 border-l border-slate-800 pl-2 hidden sm:inline">
                   {latency}ms
                 </span>
               )}
@@ -116,9 +144,18 @@ export default function App() {
               onClick={fetchHealthAndInfo}
               disabled={loading}
               className="p-2 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition border border-slate-700 disabled:opacity-50 cursor-pointer"
-              title="Refresh Service Status"
+              title={`Refresh Service Status${lastCheck ? ` (Last: ${lastCheck})` : ''}`}
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
+            </button>
+
+            <button
+              onClick={logout}
+              className="px-2.5 py-2 rounded-md bg-slate-800 hover:bg-rose-950/70 text-slate-300 hover:text-rose-200 transition border border-slate-700 hover:border-rose-800 text-xs font-mono flex items-center gap-1.5 cursor-pointer"
+              title="Sign Out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
         </div>
@@ -164,6 +201,9 @@ export default function App() {
             { id: 'alerts', label: 'Detection Alerts', icon: AlertTriangle },
             { id: 'events', label: 'Telemetry Explorer', icon: ListFilter },
             { id: 'rules', label: 'Detection Rules (001–005)', icon: Zap },
+            ...(user?.role === 'admin'
+              ? [{ id: 'admin', label: 'Admin Console', icon: Lock }]
+              : []),
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -173,7 +213,9 @@ export default function App() {
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`pb-3 pt-1 flex items-center space-x-2 border-b-2 transition whitespace-nowrap text-xs font-mono cursor-pointer ${
                   isActive
-                    ? 'border-cyan-400 text-cyan-400 font-semibold'
+                    ? tab.id === 'admin'
+                      ? 'border-amber-400 text-amber-400 font-semibold'
+                      : 'border-cyan-400 text-cyan-400 font-semibold'
                     : 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-700'
                 }`}
               >
@@ -362,6 +404,8 @@ export default function App() {
             </div>
           </div>
         )}
+        {/* Tab 6: Administrator Console (RBAC Restricted) */}
+        {activeTab === 'admin' && user?.role === 'admin' && <AdminConsole />}
       </main>
 
       {/* Global Modals for alert inspection */}
@@ -385,5 +429,32 @@ export default function App() {
         SentinelOps AI &bull; AI-Assisted SOC &amp; Incident Response Copilot
       </footer>
     </div>
+  );
+}
+
+function AppContent() {
+  const { user, loadingSession } = useAuth();
+
+  if (loadingSession) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex flex-col items-center justify-center gap-3 font-mono">
+        <Loader2 className="w-7 h-7 animate-spin text-cyan-400" />
+        <p className="text-xs">Verifying authenticated SOC session...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthGate />;
+  }
+
+  return <AuthenticatedWorkspace />;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }

@@ -45,13 +45,20 @@ class Settings(BaseSettings):
     database_pool_size: int = Field(default=5, description="Connection pool size")
     database_max_overflow: int = Field(default=10, description="Max overflow connections")
 
-    # Security & Authentication (Foundation for future phases)
+    # Security & Authentication
     jwt_secret_key: str = Field(
         default="sentinelops-dev-secret-key-change-in-production",
         description="Secret key for JWT token verification"
     )
     jwt_algorithm: str = Field(default="HS256", description="JWT signing algorithm")
     access_token_expire_minutes: int = Field(default=60, description="Access token expiration in minutes")
+    refresh_token_expire_days: int = Field(default=7, description="Refresh token expiration in days")
+    login_rate_limit_attempts: int = Field(default=5, description="Max failed logins before temporary lockout")
+    login_rate_limit_window_seconds: int = Field(default=300, description="Sliding window in seconds for failed login rate limit")
+    auth_cookie_secure: bool = Field(default=False, description="Set Secure flag on refresh token cookie")
+    initial_admin_email: str = Field(default="", description="Optional initial administrator email from environment")
+    initial_admin_password: str = Field(default="", description="Optional initial administrator password from environment")
+    initial_admin_org: str = Field(default="SentinelOps Core", description="Default organization name for initial admin")
 
     # Gemini AI Configuration (Backend-only, Phase 5 Investigation Copilot)
     gemini_api_key: str = Field(default="", description="Gemini API Key - server side only")
@@ -86,6 +93,10 @@ class Settings(BaseSettings):
     @property
     def is_testing(self) -> bool:
         return self.app_env.lower() == "testing"
+
+    @property
+    def allow_test_header_auth(self) -> bool:
+        return self.is_testing
 
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":

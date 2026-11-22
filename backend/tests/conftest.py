@@ -20,10 +20,23 @@ os.environ["APP_NAME"] = "SentinelOps AI"
 os.environ["APP_ENV"] = "testing"
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 
+from datetime import datetime, timezone
 from backend.app.main import create_application
 from backend.app.db.base import Base
 from backend.app.db.session import get_db
-from backend.app.models import SecurityEvent, Alert, AlertEvidence, Incident, IncidentAuditLog, IncidentAIAnalysis
+from backend.app.models import (
+    DEFAULT_ORGANIZATION_ID,
+    Organization,
+    User,
+    RefreshToken,
+    AuthAuditLog,
+    SecurityEvent,
+    Alert,
+    AlertEvidence,
+    Incident,
+    IncidentAuditLog,
+    IncidentAIAnalysis,
+)
 
 
 @pytest.fixture(scope="session")
@@ -35,6 +48,19 @@ def test_engine():
         poolclass=StaticPool,
     )
     Base.metadata.create_all(bind=engine)
+    SessionLocal = sessionmaker(bind=engine)
+    with SessionLocal() as db:
+        if not db.query(Organization).filter(Organization.id == DEFAULT_ORGANIZATION_ID).first():
+            db.add(
+                Organization(
+                    id=DEFAULT_ORGANIZATION_ID,
+                    name="SentinelOps Core",
+                    slug="sentinelops-core",
+                    is_active=True,
+                    created_at=datetime.now(timezone.utc),
+                )
+            )
+            db.commit()
     yield engine
     Base.metadata.drop_all(bind=engine)
 

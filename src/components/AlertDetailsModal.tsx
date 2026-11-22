@@ -17,6 +17,7 @@ import {
   ArrowRight,
   Loader2,
 } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
 
 export interface SecurityEventDetail {
   id: string;
@@ -97,7 +98,7 @@ export const AlertDetailsModal: React.FC<AlertDetailsModalProps> = ({
     if (alertId) {
       setLoading(true);
       setFetchError(null);
-      fetch(`/api/v1/alerts/${alertId}`)
+      apiFetch(`/api/v1/alerts/${alertId}`)
         .then((res) => {
           if (!res.ok) throw new Error(`HTTP error ${res.status}`);
           return res.json();

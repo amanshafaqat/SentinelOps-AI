@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AlertDetailsModal, AlertDetail } from './AlertDetailsModal';
 import { DetectionRunModal } from './DetectionRunModal';
+import { apiFetch } from '../lib/apiClient';
 
 export interface AlertSummaryItem {
   id: string;
@@ -72,7 +73,7 @@ export const AlertsExplorer: React.FC = () => {
   // Fetch alert statistics
   const fetchStats = async () => {
     try {
-      const resp = await fetch('/api/v1/alerts/stats');
+      const resp = await apiFetch('/api/v1/alerts/stats');
       if (resp.ok) {
         const data: AlertStats = await resp.json();
         setStats(data);
@@ -98,7 +99,7 @@ export const AlertsExplorer: React.FC = () => {
     if (ruleFilter) queryParams.append('rule_id', ruleFilter);
 
     try {
-      const resp = await fetch(`/api/v1/alerts?${queryParams.toString()}`);
+      const resp = await apiFetch(`/api/v1/alerts?${queryParams.toString()}`);
       if (!resp.ok) {
         throw new Error(`Failed to fetch alerts (HTTP ${resp.status})`);
       }
@@ -121,20 +122,20 @@ export const AlertsExplorer: React.FC = () => {
   // Open full detail modal with evidence
   const handleOpenAlert = async (alertId: string) => {
     try {
-      const resp = await fetch(`/api/v1/alerts/${alertId}`);
+      const resp = await apiFetch(`/api/v1/alerts/${alertId}`);
       if (!resp.ok) throw new Error('Failed to load alert details');
       const data: AlertDetail = await resp.json();
       setSelectedAlert(data);
       setIsDetailModalOpen(true);
     } catch (err: any) {
-      alert(`Error loading alert: ${err.message}`);
+      setError(`Error loading alert: ${err.message}`);
     }
   };
 
   // Update alert status
   const handleStatusUpdate = async (alertId: string, newStatus: string) => {
     try {
-      const resp = await fetch(`/api/v1/alerts/${alertId}/status`, {
+      const resp = await apiFetch(`/api/v1/alerts/${alertId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus }),
@@ -151,7 +152,7 @@ export const AlertsExplorer: React.FC = () => {
       }
       fetchStats();
     } catch (err: any) {
-      alert(`Failed to update status: ${err.message}`);
+      setError(`Failed to update status: ${err.message}`);
     }
   };
 

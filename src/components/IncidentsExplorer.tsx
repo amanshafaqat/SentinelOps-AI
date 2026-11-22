@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { IncidentDetailsModal } from './IncidentDetailsModal';
 import { CorrelationRunModal } from './CorrelationRunModal';
+import { apiFetch } from '../lib/apiClient';
 
 export interface IncidentSummaryItem {
   id: string;
@@ -85,7 +86,7 @@ export const IncidentsExplorer: React.FC<IncidentsExplorerProps> = ({ onSelectAl
         params.append('search', searchQuery.trim());
       }
 
-      const res = await fetch(`/api/v1/incidents?${params.toString()}`);
+      const res = await apiFetch(`/api/v1/incidents?${params.toString()}`);
       if (!res.ok) throw new Error('Unable to load incidents.');
 
       const data = await res.json();
@@ -109,7 +110,7 @@ export const IncidentsExplorer: React.FC<IncidentsExplorerProps> = ({ onSelectAl
     setIsSeedingDemo(true);
     setDemoSeedMessage(null);
     try {
-      const res = await fetch('/api/v1/system/demo/seed', {
+      const res = await apiFetch('/api/v1/system/demo/seed', {
         method: 'POST',
       });
       if (!res.ok) {

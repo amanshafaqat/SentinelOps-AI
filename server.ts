@@ -9,8 +9,21 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+  );
+  next();
+});
 const PORT = Number(process.env.PORT) || 3000;
-const BACKEND_PORT = 8001;
+const BACKEND_PORT = Number(process.env.BACKEND_PORT) || 8001;
 
 let backendProcess: ChildProcess | null = null;
 let isShuttingDown = false;
@@ -69,6 +82,7 @@ function launchBackend() {
     'backend.app.main:app',
     '--host', '0.0.0.0',
     '--port', String(BACKEND_PORT),
+    '--no-server-header',
   ], {
     stdio: 'inherit',
     env: {
@@ -134,7 +148,10 @@ function proxyApiRequest(req: express.Request, res: express.Response, attempt = 
   };
 
   const proxyReq = http.request(options, (proxyRes) => {
-    res.writeHead(proxyRes.statusCode || 500, proxyRes.headers);
+    const cleanHeaders = { ...proxyRes.headers };
+    delete cleanHeaders['server'];
+    delete cleanHeaders['x-powered-by'];
+    res.writeHead(proxyRes.statusCode || 500, cleanHeaders);
     proxyRes.pipe(res, { end: true });
   });
 

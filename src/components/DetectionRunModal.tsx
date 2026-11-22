@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Zap,
 } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
 
 interface DetectionRunModalProps {
   isOpen: boolean;
@@ -54,7 +55,7 @@ export const DetectionRunModal: React.FC<DetectionRunModalProps> = ({
     }
 
     try {
-      const resp = await fetch('/api/v1/detection/run', {
+      const resp = await apiFetch('/api/v1/detection/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

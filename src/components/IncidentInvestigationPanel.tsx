@@ -20,6 +20,7 @@ import {
   FileQuestion,
   Search,
 } from 'lucide-react';
+import { apiFetch } from '../lib/apiClient';
 
 export interface EvidenceReferenceItem {
   id: string;
@@ -108,7 +109,7 @@ export const IncidentInvestigationPanel: React.FC<IncidentInvestigationPanelProp
 
   // Fetch Copilot Status on mount
   useEffect(() => {
-    fetch('/api/v1/investigation/status')
+    apiFetch('/api/v1/investigation/status')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) setCopilotStatus(data);
@@ -116,7 +117,7 @@ export const IncidentInvestigationPanel: React.FC<IncidentInvestigationPanelProp
       .catch((e) => console.warn('Copilot status fetch error:', e));
 
     // Fetch prior AI history if available
-    fetch(`/api/v1/incidents/${incidentId}/ai-history`)
+    apiFetch(`/api/v1/incidents/${incidentId}/ai-history`)
       .then((res) => (res.ok ? res.json() : []))
       .then((records: any[]) => {
         if (!records || records.length === 0) return;
@@ -174,7 +175,7 @@ export const IncidentInvestigationPanel: React.FC<IncidentInvestigationPanelProp
     setAnalysisError(null);
 
     try {
-      const res = await fetch(`/api/v1/incidents/${incidentId}/analyze`, {
+      const res = await apiFetch(`/api/v1/incidents/${incidentId}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
@@ -200,7 +201,7 @@ export const IncidentInvestigationPanel: React.FC<IncidentInvestigationPanelProp
     setQnaError(null);
 
     try {
-      const res = await fetch(`/api/v1/incidents/${incidentId}/ask`, {
+      const res = await apiFetch(`/api/v1/incidents/${incidentId}/ask`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: q }),

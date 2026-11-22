@@ -15,6 +15,7 @@ from sqlalchemy import select, and_, or_, desc
 from sqlalchemy.orm import Session, joinedload
 
 from backend.app.core.logging import logger
+from backend.app.models.auth import DEFAULT_ORGANIZATION_ID
 from backend.app.models.alert import Alert
 from backend.app.models.incident import Incident, IncidentAuditLog
 from backend.app.correlation.core import (
@@ -242,28 +243,27 @@ class CorrelationEngine:
         time_window_minutes: Optional[int] = None,
         min_severity: Optional[str] = None,
         force_recorrelate: bool = False,
+        organization_id: Optional[str] = None,
     ) -> CorrelationRunSummary:
-        """Execute correlation engine over database alerts and persist incidents.
-
-        Idempotent:
-        - When force_recorrelate=False, existing incidents remain untouched, and only
-          unassociated alerts are evaluated. Unassociated alerts matching an open incident
-          are merged into that incident.
-        - When force_recorrelate=True, alert links are reset and incidents reconstructed.
-        """
+        """Execute correlation engine over database alerts and persist incidents."""
         start_time = time.perf_counter()
         window = time_window_minutes or self.default_time_window_minutes
         window_seconds = window * 60.0
 
         if force_recorrelate:
-            # Clear existing incident links on all alerts
-            db.query(Alert).update({Alert.incident_id: None}, synchronize_session=False)
-            # Remove existing open/unresolved incidents to avoid orphaned shells
-            db.query(Incident).delete(synchronize_session=False)
+            alert_q = db.query(Alert)
+            inc_q = db.query(Incident)
+            if organization_id:
+                alert_q = alert_q.filter(Alert.organization_id == organization_id)
+                inc_q = inc_q.filter(Incident.organization_id == organization_id)
+            alert_q.update({Alert.incident_id: None}, synchronize_session=False)
+            inc_q.delete(synchronize_session=False)
             db.commit()
 
         # Query candidate alerts
         stmt = select(Alert).order_by(Alert.detected_at.asc())
+        if organization_id:
+            stmt = stmt.where(Alert.organization_id == organization_id)
         if not force_recorrelate:
             # Only evaluate unassociated alerts
             stmt = stmt.where(Alert.incident_id.is_(None))
@@ -295,13 +295,14 @@ class CorrelationEngine:
         # If not force recorrelate, first check if any unassociated alert matches existing open incidents
         remaining_alerts: List[Alert] = []
         if not force_recorrelate:
-            open_incidents: List[Incident] = list(
-                db.scalars(
-                    select(Incident)
-                    .options(joinedload(Incident.alerts))
-                    .where(Incident.status.in_([IncidentStatus.NEW.value, IncidentStatus.INVESTIGATING.value]))
-                ).unique().all()
+            open_inc_stmt = (
+                select(Incident)
+                .options(joinedload(Incident.alerts))
+                .where(Incident.status.in_([IncidentStatus.NEW.value, IncidentStatus.INVESTIGATING.value]))
             )
+            if organization_id:
+                open_inc_stmt = open_inc_stmt.where(Incident.organization_id == organization_id)
+            open_incidents: List[Incident] = list(db.scalars(open_inc_stmt).unique().all())
 
             for alert in unassociated_alerts:
                 matched_incident: Optional[Incident] = None
@@ -341,6 +342,7 @@ class CorrelationEngine:
                     # Record audit log
                     audit = IncidentAuditLog(
                         incident_id=matched_incident.id,
+                        organization_id=matched_incident.organization_id or organization_id or DEFAULT_ORGANIZATION_ID,
                         action="alert_added",
                         previous_value=None,
                         new_value=f"Alert {alert.rule_id} ({alert.id})",
@@ -363,9 +365,11 @@ class CorrelationEngine:
                 continue
 
             details = self.build_cluster_details(cluster_alerts, window)
+            cluster_org_id = organization_id or cluster_alerts[0].organization_id or DEFAULT_ORGANIZATION_ID
 
             # Create Incident Record
             incident = Incident(
+                organization_id=cluster_org_id,
                 title=details.title,
                 description=details.description,
                 severity=details.severity,
@@ -389,6 +393,7 @@ class CorrelationEngine:
             # Create Audit Log for Incident Creation
             audit_entry = IncidentAuditLog(
                 incident_id=incident.id,
+                organization_id=cluster_org_id,
                 action="correlation_created",
                 previous_value=None,
                 new_value=f"Status: {incident.status} | Severity: {incident.severity}",

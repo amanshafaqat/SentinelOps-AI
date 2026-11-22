@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { IncidentDetail } from './IncidentDetailsModal';
+import { apiDownload, apiFetch } from '../lib/apiClient';
 
 export interface ReportItem {
   id: string;
@@ -89,7 +90,7 @@ export const InvestigationReportsPanel: React.FC<InvestigationReportsPanelProps>
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/incidents/${incident.id}/reports`);
+      const res = await apiFetch(`/api/v1/incidents/${incident.id}/reports`);
       if (!res.ok) {
         throw new Error('Unable to load investigation reports.');
       }
@@ -115,7 +116,7 @@ export const InvestigationReportsPanel: React.FC<InvestigationReportsPanelProps>
         include_ai_analysis: includeAi,
       };
 
-      const res = await fetch(`/api/v1/incidents/${incident.id}/reports`, {
+      const res = await apiFetch(`/api/v1/incidents/${incident.id}/reports`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -144,7 +145,7 @@ export const InvestigationReportsPanel: React.FC<InvestigationReportsPanelProps>
     setLoadingPreview(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/incidents/${incident.id}/reports/${reportId}`);
+      const res = await apiFetch(`/api/v1/incidents/${incident.id}/reports/${reportId}`);
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}: Failed to retrieve report details`);
       }
@@ -157,16 +158,16 @@ export const InvestigationReportsPanel: React.FC<InvestigationReportsPanelProps>
     }
   };
 
-  const handleExportDownload = (reportId: string, format: 'html' | 'json') => {
+  const handleExportDownload = async (reportId: string, format: 'html' | 'json') => {
+    setError(null);
     const url = `/api/v1/incidents/${incident.id}/reports/${reportId}/export?format=${format}&actor=${encodeURIComponent(
       actorName || 'soc_analyst'
     )}`;
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `report_${reportId}.${format}`);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    try {
+      await apiDownload(url, `report_${reportId}.${format}`);
+    } catch (err: any) {
+      setError(err.message || 'Unable to export investigation report.');
+    }
   };
 
   const handlePrint = (reportHtml: string) => {

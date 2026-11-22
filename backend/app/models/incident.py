@@ -21,6 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.db.base import Base
+from backend.app.models.auth import DEFAULT_ORGANIZATION_ID
 
 
 class Incident(Base):
@@ -35,6 +36,15 @@ class Incident(Base):
         default=lambda: str(uuid.uuid4()),
         index=True,
         doc="Unique UUID identifier for the incident",
+    )
+
+    organization_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+        default=DEFAULT_ORGANIZATION_ID,
+        doc="Owning organization ID for multi-tenant isolation",
     )
 
     title: Mapped[str] = mapped_column(
@@ -178,6 +188,7 @@ class Incident(Base):
         """Serialize incident to dictionary."""
         data: Dict[str, Any] = {
             "id": self.id,
+            "organization_id": self.organization_id,
             "title": self.title,
             "description": self.description,
             "severity": self.severity,
@@ -215,6 +226,14 @@ class IncidentAuditLog(Base):
         ForeignKey("incidents.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
+    )
+
+    organization_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+        default=DEFAULT_ORGANIZATION_ID,
     )
 
     action: Mapped[str] = mapped_column(
@@ -285,6 +304,14 @@ class IncidentAIAnalysis(Base):
         ForeignKey("incidents.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
+    )
+
+    organization_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+        default=DEFAULT_ORGANIZATION_ID,
     )
 
     analysis_type: Mapped[str] = mapped_column(
@@ -407,6 +434,14 @@ class CaseNote(Base):
         index=True,
     )
 
+    organization_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+        default=DEFAULT_ORGANIZATION_ID,
+    )
+
     author: Mapped[str] = mapped_column(
         String(128),
         nullable=False,
@@ -464,6 +499,14 @@ class InvestigationReport(Base):
         ForeignKey("incidents.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
+    )
+
+    organization_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+        default=DEFAULT_ORGANIZATION_ID,
     )
 
     title: Mapped[str] = mapped_column(

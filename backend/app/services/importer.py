@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.errors import ValidationError
 from backend.app.core.logging import logger
+from backend.app.models.auth import DEFAULT_ORGANIZATION_ID
 from backend.app.models.event import SecurityEvent
 from backend.app.schemas.event import (
     EventImportSummary,
@@ -136,6 +137,7 @@ def parse_raw_records(content: bytes, extension: str) -> List[Dict[str, Any]]:
 def process_and_persist_events(
     records: List[Dict[str, Any]],
     db: Session,
+    organization_id: str = DEFAULT_ORGANIZATION_ID,
 ) -> EventImportSummary:
     """Normalizes, validates, and persists a batch of raw records in a safe transaction.
 
@@ -162,6 +164,7 @@ def process_and_persist_events(
 
             # Map to SQLAlchemy model
             event_model = SecurityEvent(
+                organization_id=organization_id,
                 timestamp=normalized_event.timestamp,
                 event_type=normalized_event.event_type,
                 source=normalized_event.source,

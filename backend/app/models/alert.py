@@ -21,6 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.db.base import Base
+from backend.app.models.auth import DEFAULT_ORGANIZATION_ID
 
 
 class Alert(Base):
@@ -35,6 +36,15 @@ class Alert(Base):
         default=lambda: str(uuid.uuid4()),
         index=True,
         doc="Unique UUID identifier for the alert",
+    )
+
+    organization_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+        default=DEFAULT_ORGANIZATION_ID,
+        doc="Owning organization ID for multi-tenant isolation",
     )
 
     # Rule identification
@@ -167,6 +177,7 @@ class Alert(Base):
         """Serialize alert to dictionary."""
         data: Dict[str, Any] = {
             "id": self.id,
+            "organization_id": self.organization_id,
             "rule_id": self.rule_id,
             "rule_name": self.rule_name,
             "title": self.title,

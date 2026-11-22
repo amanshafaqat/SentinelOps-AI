@@ -9,10 +9,14 @@ from backend.app.api.v1.endpoints.alerts import router as alerts_router
 from backend.app.api.v1.endpoints.incidents import router as incidents_router
 from backend.app.api.v1.endpoints.investigation import router as investigation_router
 from backend.app.api.v1.endpoints.audit import router as audit_router
+from backend.app.api.v1.endpoints.auth import router as auth_router
+from backend.app.api.v1.endpoints.admin import router as admin_router
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(health_router)
 api_v1_router.include_router(system_router)
+api_v1_router.include_router(auth_router)
+api_v1_router.include_router(admin_router)
 api_v1_router.include_router(events_router)
 api_v1_router.include_router(detection_router, prefix="/detection", tags=["detection"])
 api_v1_router.include_router(alerts_router, prefix="/alerts", tags=["alerts"])
